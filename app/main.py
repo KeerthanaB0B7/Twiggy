@@ -4,19 +4,24 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response
 
 from app.api.routes_auth import router as auth_router
+from app.api.routes_commerce import router as commerce_router
 from app.db.models import Base
 from app.db.session import engine
+from app.services import simulator
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if engine is not None:
         Base.metadata.create_all(engine)
+    simulator.start_background()
     yield
+    await simulator.stop_background()
 
 
-app = FastAPI(title="Twiggy Genie", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Twiggy Genie", version="0.3.0", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(commerce_router)
 
 
 @app.get("/health")

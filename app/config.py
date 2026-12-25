@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-2.5-flash"
     JWT_SECRET: str = ""
 
+    # Commerce tuning (Step 3)
+    SIMULATOR_STAGE_SECONDS: int = 45  # how long each order stage lasts
+    CONFIRMATION_TTL_SECONDS: int = 600  # preview confirmation validity
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -18,4 +18,15 @@
 - Verified live: signup/login 200; wrong password 401; garbage token 401; invalid diet 400; two eval tokens resolved to two different users (ids 4 and 5) with their own profiles; all stored passwords are bcrypt hashes.
 - Added pinned deps: bcrypt 5.1.0, pyjwt 2.15.1.
 
-## Next: Step 3 — Commerce services and guardrails
+## Step 3: Commerce services and guardrails — BUILT, awaiting manual verification
+- `app/services/guardrails.py`: allergen check (list + dish-name fail-safe, synonym normalisation), diet rules (fail-safe on unclear data), IST open-hours incl. overnight ranges.
+- `app/services/search.py`: filters city/cuisine/veg/max_price/min_rating/max_spice/max_eta/q. ETA = min(prep) + travel; travel = ceil(km/25kmh*60)+5 from city centroid (haversine).
+- `app/services/cart.py`: one cart/user, single-restaurant, set-quantity semantics (0 removes), cart hash, mutations invalidate pending confirmations.
+- `app/services/orders.py`: preview (max_total refusal, budget flag, TTL), place (user-bound single-use confirmation, hash re-check, guardrail re-check, >Rs2000 needs acknowledge_high_value), track, cancel (PLACED/ACCEPTED only).
+- `app/services/simulator.py`: PLACED→…→DELIVERED, SIMULATOR_STAGE_SECONDS configurable, background task + deterministic advance_once().
+- REST routes `/api/restaurants/search`, `/api/restaurants/{id}/menu`, `/api/cart`, `/api/cart/items`, `/api/orders/preview`, `/api/orders`, `/api/orders/{id}`, cancel — all via services.
+- Tests: `tests/test_commerce.py` 35 tests, in-memory SQLite (never main DB). All pass.
+- Live smoke test on Neon: search → add → allergen trap rejected (Lemon Rice/peanut) → preview → place → reuse rejected → cancel. Found+fixed stale-cart-view bug (db.expire after commit).
+- NOTE: JWT_SECRET in .env is only 13 bytes; PyJWT warns. Recommend ≥32 bytes.
+
+## Next: Step 4 — MCP server and first deploy
