@@ -1,9 +1,22 @@
 """Twiggy Genie: FastAPI entrypoint. One service serves REST, /mcp and the built UI."""
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Response
 
+from app.api.routes_auth import router as auth_router
+from app.db.models import Base
 from app.db.session import engine
 
-app = FastAPI(title="Twiggy Genie", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if engine is not None:
+        Base.metadata.create_all(engine)
+    yield
+
+
+app = FastAPI(title="Twiggy Genie", version="0.2.0", lifespan=lifespan)
+app.include_router(auth_router)
 
 
 @app.get("/health")
@@ -18,6 +31,6 @@ def health(response: Response):
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return {"status": "healthy", "database": "reachable"}
-    except Exception as exc:  # pragma: no cover - health check
+    except Exception:  # pragma: no cover - health check
         response.status_code = 503
-        return {"status": "unhealthy", "database": f"unreachable: {type(exc).__name__}"}
+        return {"status": "unhealthy", "database": "unreachable"}

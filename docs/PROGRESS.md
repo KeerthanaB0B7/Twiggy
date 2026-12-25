@@ -10,4 +10,12 @@
 - Dataset oddities: `spice_level` includes 0; `price_band` only 1-3; two `open_hours` shapes incl. overnight `18:00-02:00`; no user coordinates in dataset.
 - Pushed to https://github.com/KeerthanaB0B7/Twiggy.git (branch `main`).
 
-## Next: Step 2 — Database, seed and auth
+## Step 2: Database, seed and auth — DONE (approved 2026-12-25)
+- `app/db/models.py`: users, profiles, restaurants, dishes, carts, cart_items, confirmations, orders, order_items. Dataset ids verbatim (Rxxx/Dxxxx); every cart/confirmation/order has `user_id`. JSON columns for allergens.
+- `app/db/seed.py`: batched INSERT ... ON CONFLICT upsert (remote-DB friendly). Verified: 120 restaurants / 3000 dishes; second run creates no duplicates (~7s per run).
+- `app/services/auth.py`: bcrypt password hashing, JWT (HS256, 7-day expiry) via PyJWT; profile = address/city/diet(veg|jain|eggetarian|nonveg)/allergens/default_budget.
+- Routes: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/me` (bearer), `POST /api/eval/token` per brief contract.
+- Verified live: signup/login 200; wrong password 401; garbage token 401; invalid diet 400; two eval tokens resolved to two different users (ids 4 and 5) with their own profiles; all stored passwords are bcrypt hashes.
+- Added pinned deps: bcrypt 5.1.0, pyjwt 2.15.1.
+
+## Next: Step 3 — Commerce services and guardrails
