@@ -1,0 +1,25 @@
+# secrets / local env
+.env
+*.local
+
+# python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# node / web
+web/node_modules/
+web/dist/
+
+# data artifacts (dataset zip is large; keep the extracted files? we keep the extracted JSON/CSV in git, skip the zip)
+data/*.zip
+
+# misc
+.DS_Store
+Thumbs.db
+evals/results/*.json
