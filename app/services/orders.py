@@ -141,6 +141,7 @@ def place_order(db: Session, user: User, confirmation_id: str, acknowledge_high_
             )
         )
     conf.used = True
+    db.flush()  # make 'used' visible before clear_cart's unused-confirmation sweep
     cart_service.clear_cart(db, user)
     db.commit()
     db.refresh(order)

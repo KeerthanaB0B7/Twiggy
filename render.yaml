@@ -1,0 +1,31 @@
+# Render blueprint for Twiggy Genie (ONE service: REST + /mcp + built UI).
+# Option A: create a Blueprint from the repo and Render reads this file.
+# Option B: create a Web Service manually with the settings below.
+# Secrets (DATABASE_URL, GEMINI_API_KEY, JWT_SECRET) must be entered in the
+# Render dashboard - they are deliberately NOT in this file.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: python
+    plan: free
+    region: singapore # closest Render region to India
+    pythonVersion: "3.13.3"
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL # Neon, e.g. postgresql+psycopg://USER:PASS@ep-xxx-pooler...neon.tech/db?sslmode=require
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: JWT_SECRET # same value as local .env so tokens work across environments
+        sync: false
+      - key: SIMULATOR_STAGE_SECONDS
+        value: "45"
+      - key: CONFIRMATION_TTL_SECONDS
+        value: "600"
+      - key: MCP_ALLOWED_HOSTS # add your Render URL after first deploy, comma-separated
+        value: localhost:*,127.0.0.1:*,twiggy-genie.onrender.com

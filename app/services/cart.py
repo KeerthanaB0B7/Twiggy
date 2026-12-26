@@ -130,3 +130,4 @@ def clear_cart(db: Session, user: User) -> None:
         db.delete(item)
     _invalidate_confirmations(db, user.id)
     db.commit()
+    db.expire(cart)  # reload items so later reads in this session see the empty cart

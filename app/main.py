@@ -7,6 +7,7 @@ from app.api.routes_auth import router as auth_router
 from app.api.routes_commerce import router as commerce_router
 from app.db.models import Base
 from app.db.session import engine
+from app.mcp.server import MCPDispatchMiddleware, build_mcp_app, mcp
 from app.services import simulator
 
 
@@ -15,13 +16,17 @@ async def lifespan(app: FastAPI):
     if engine is not None:
         Base.metadata.create_all(engine)
     simulator.start_background()
-    yield
+    async with mcp.session_manager.run():
+        yield
     await simulator.stop_background()
 
 
-app = FastAPI(title="Twiggy Genie", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Twiggy Genie", version="0.4.0", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(commerce_router)
+
+# Streamable HTTP MCP endpoint at /mcp, bearer-token gated.
+app.add_middleware(MCPDispatchMiddleware, mcp_app=build_mcp_app())
 
 
 @app.get("/health")

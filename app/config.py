@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-2.5-flash"
     JWT_SECRET: str = ""
 
+    # MCP: comma-separated Host headers allowed (DNS-rebinding protection)
+    MCP_ALLOWED_HOSTS: str = "localhost:*,127.0.0.1:*"
+
     # Commerce tuning (Step 3)
     SIMULATOR_STAGE_SECONDS: int = 45  # how long each order stage lasts
     CONFIRMATION_TTL_SECONDS: int = 600  # preview confirmation validity
