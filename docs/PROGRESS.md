@@ -29,11 +29,12 @@
 - Live smoke test on Neon: search → add → allergen trap rejected (Lemon Rice/peanut) → preview → place → reuse rejected → cancel. Found+fixed stale-cart-view bug (db.expire after commit).
 - NOTE: JWT_SECRET in .env is only 13 bytes; PyJWT warns. Recommend ≥32 bytes.
 
-## Step 4: MCP server and first deploy — BUILT locally, awaiting manual verification + Render deploy
+## Step 4: MCP server and first deploy — DONE (deployed & verified live)
 - `app/mcp/server.py`: MCPServer (official SDK v2 — FastMCP renamed), 8 tools with typed pydantic input fields + output models, user ONLY from bearer token, HTTP-level bearer gate (401 before protocol), ToolError so actionable reasons reach the model, DNS-rebinding host allowlist via MCP_ALLOWED_HOSTS.
 - Mounted at /mcp via ASGI middleware (avoids Starlette 307 trailing-slash redirects).
 - `scripts/mcp_smoke.py`: full client flow (SDK client) — 16/16 PASS locally incl. allergen trap, bad/reused confirmation rejection.
 - Fixed: stale cart collections after clear (db.expire), confirmation used-flag flush order, tests aligned to production session settings.
 - `render.yaml` prepared. Deploy steps for user.
+- **Live:** https://twiggy-genie-j5so.onrender.com — /health OK (real Neon query), bearer gate 401s, smoke 16/16 PASS against production (commits c5a94ba, 5ea99cb, fa6923a).
 
-## Next: Step 5 — Genie agent (after Step 4 deploy verified)
+## Next: Step 5 — Genie agent (LangGraph + Gemini)
