@@ -9,7 +9,7 @@ services:
     runtime: python
     plan: free
     region: singapore # closest Render region to India
-    pythonVersion: "3.13.3"
+    # Python version is pinned via runtime.txt (Render blueprint schema rejects pythonVersion)
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
