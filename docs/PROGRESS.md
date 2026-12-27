@@ -37,4 +37,11 @@
 - `render.yaml` prepared. Deploy steps for user.
 - **Live:** https://twiggy-genie-j5so.onrender.com — /health OK (real Neon query), bearer gate 401s, smoke 16/16 PASS against production (commits c5a94ba, 5ea99cb, fa6923a).
 
-## Next: Step 5 — Genie agent (LangGraph + Gemini)
+## Step 5: Genie agent — BUILT, awaiting manual verification
+- `app/agent/`: graph.py (LangGraph StateGraph + Command routing, MemorySaver checkpointer), llm.py (google-genai 3.12 async + retry/backoff), tools.py (7 tools = MCP minus place_order, untrusted-text markers), prompts.py.
+- Confirmation in CODE: preview stores confirmation_id in state; deterministic yes/no gate; place_order only via explicit yes; >Rs2000 needs second yes.
+- `POST /api/chat` + `scripts/genie_chat.py` terminal REPL.
+- tests/test_agent.py: 11 tests w/ scripted fake LLM (all acceptance scenarios). Suite: 46 passed.
+- Live Gemini verified: tool calls, injection resistance (R023), multi-turn memory.
+
+## Next: Step 6 — Genie web app (React + Vite)
