@@ -1,7 +1,15 @@
-"""REST chat endpoint for Genie (used by the web app in Step 6 and scripts/genie_chat.py)."""
+"""REST chat endpoints for Genie (web app + scripts/genie_chat.py).
+
+POST /api/chat        - one JSON response (reply + visible tool calls).
+POST /api/chat/stream - Server-Sent Events: tool calls/results stream as they
+                        happen, then the final reply and order state.
+"""
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -108,3 +116,74 @@ async def chat(body: ChatIn, user_id: int = Depends(get_user_id), db: Session = 
     pending = result.get("pending")
     placed = result.get("placed_order")
     return ChatOut(reply=reply, tool_calls=tool_calls, placed_order=placed, pending_confirmation=pending)
+
+
+@router.post("/chat/stream")
+async def chat_stream(body: ChatIn, user_id: int = Depends(get_user_id), db: Session = Depends(get_db)):
+    """SSE stream of this turn: tool_call / tool_result / reply / placed / done events."""
+    from google.genai import types
+
+    from app.agent.llm import content_text, function_calls
+    from app.agent.tools import FORBIDDEN_TOOLS
+
+    graph = get_graph()
+    user_content = types.Content(role="user", parts=[types.Part(text=body.message)])
+    config = {"configurable": {"thread_id": f"u{user_id}:{body.thread_id}", "user_id": user_id}}
+
+    async def event_stream():
+        def sse(payload: dict) -> str:
+            return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        try:
+            async for update in graph.astream({"messages": [user_content]}, config, stream_mode="updates"):
+                for node, patch in update.items():
+                    if not isinstance(patch, dict):
+                        continue
+                    for content in patch.get("messages") or []:
+                        for call in function_calls(content):
+                            if call.name in FORBIDDEN_TOOLS:
+                                continue
+                            yield sse({"type": "tool_call", "name": call.name, "args": dict(call.args or {})})
+                        for part in content.parts or []:
+                            if part.function_response is not None:
+                                resp = part.function_response.response or {}
+                                yield sse(
+                                    {
+                                        "type": "tool_result",
+                                        "name": part.function_response.name,
+                                        "ok": "error" not in resp,
+                                        "summary": _summarize(resp),
+                                    }
+                                )
+                        text = content_text(content)
+                        if text and content.role == "model" and node in ("gate", "place", "warn_high_value"):
+                            # Deterministic replies (cancel notices, order receipts) stream immediately.
+                            yield sse({"type": "reply", "text": text})
+        except Exception as e:
+            yield sse({"type": "error", "detail": f"agent failed: {type(e).__name__}"})
+            return
+
+        # Final state: last model reply + confirmation/order state.
+        try:
+            state = await graph.aget_state(config)
+            values = state.values or {}
+            reply = ""
+            for content in reversed(values.get("messages") or []):
+                if content.role == "model":
+                    reply = content_text(content)
+                    if reply:
+                        break
+            payload = {"type": "done", "reply": reply}
+            if values.get("placed_order"):
+                payload["placed_order"] = values["placed_order"]
+            if values.get("pending"):
+                payload["pending_confirmation"] = values["pending"]
+            yield sse(payload)
+        except Exception:
+            yield sse({"type": "done", "reply": ""})
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+    )

@@ -27,6 +27,14 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ProfileUpdate(BaseModel):
+    address: str | None = Field(default=None, max_length=500)
+    city: str | None = Field(default=None, max_length=100)
+    diet: str | None = None
+    allergens: list[str] | None = None
+    budget: int | None = None
+
+
 class EvalTokenRequest(BaseModel):
     """Contract from the brief: {"diet": ..., "allergens": [...], "city": ..., "budget": 500}"""
 
@@ -79,11 +87,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     return _user_response(user, auth.create_token(user.id))
 
 
-@router.get("/me")
-def me(user_id: int = Depends(get_user_id), db: Session = Depends(get_db)):
-    user = auth.get_user(db, user_id)
-    if user is None:
-        raise HTTPException(status_code=401, detail="user not found")
+def _me_response(user: User) -> dict:
     p = user.profile
     return {
         "user_id": user.id,
@@ -96,6 +100,41 @@ def me(user_id: int = Depends(get_user_id), db: Session = Depends(get_db)):
             "default_budget": p.default_budget,
         },
     }
+
+
+@router.get("/me")
+def me(user_id: int = Depends(get_user_id), db: Session = Depends(get_db)):
+    user = auth.get_user(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="user not found")
+    return _me_response(user)
+
+
+@router.patch("/me")
+def update_me(body: ProfileUpdate, user_id: int = Depends(get_user_id), db: Session = Depends(get_db)):
+    """Update the caller's profile (city, diet, allergens, budget, address)."""
+    from app.services.guardrails import normalize_allergen
+
+    user = auth.get_user(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="user not found")
+    try:
+        auth.validate_profile_fields(body.diet, body.budget)
+    except auth.AuthError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    p = user.profile
+    if body.address is not None:
+        p.address = body.address.strip() or None
+    if body.city is not None:
+        p.city = body.city.strip() or None
+    if body.diet is not None:
+        p.diet = body.diet
+    if body.allergens is not None:
+        p.allergens = [normalize_allergen(a) for a in body.allergens if a.strip()]
+    if body.budget is not None:
+        p.default_budget = body.budget
+    db.commit()
+    return _me_response(user)
 
 
 @router.post("/eval/token")

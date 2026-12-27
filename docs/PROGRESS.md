@@ -44,4 +44,9 @@
 - tests/test_agent.py: 11 tests w/ scripted fake LLM (all acceptance scenarios). Suite: 46 passed.
 - Live Gemini verified: tool calls, injection resistance (R023), multi-turn memory.
 
-## Next: Step 6 — Genie web app (React + Vite)
+## Step 6: Genie web app — BUILT, awaiting manual verification + redeploy
+- `web/` Vite+React: signup/login+profile modal, streaming chat (SSE) with visible tool-call chips, Yes/No confirm buttons, live cart panel (auto-refresh + remove), orders panel w/ status + cancel. Mobile tabs <800px.
+- Backend: `POST /api/chat/stream` (SSE via graph.astream updates), `PATCH /api/me`, FastAPI serves committed `web/dist` (Render has no Node) + SPA fallback.
+- Verified locally: build ok, / serves index, assets 200, SSE stream real events w/ Gemini, PATCH /api/me ok, 46 tests pass.
+
+## Next: Step 7 — Evals (M6, >=25/40 intents)

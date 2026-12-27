@@ -12,9 +12,10 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# node / web
+# node / web (dist is COMMITTED on purpose: Render's Python image has no Node,
+# so FastAPI serves the prebuilt UI straight from the repo)
 web/node_modules/
-web/dist/
+!web/dist/
 
 # data artifacts (dataset zip is large; keep the extracted files? we keep the extracted JSON/CSV in git, skip the zip)
 data/*.zip
