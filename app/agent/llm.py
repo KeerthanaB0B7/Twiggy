@@ -13,10 +13,13 @@ from google.genai import types
 class GeminiLLM:
     def __init__(self, model: str, api_key: str):
         self.model = model
+        # Real per-call token counts (used by evals/run.py for cost reporting).
+        self.usage_log: list[dict] = []
         # Retries with exponential backoff for rate limits / transient server errors.
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
+                timeout=120_000,  # ms: a hung connection must not stall a request forever
                 retry_options=types.HttpRetryOptions(
                     attempts=4,
                     initial_delay=1.0,
@@ -37,6 +40,15 @@ class GeminiLLM:
                 temperature=0.3,
             ),
         )
+        usage = getattr(response, "usage_metadata", None)
+        if usage is not None:
+            self.usage_log.append(
+                {
+                    "input_tokens": usage.prompt_token_count or 0,
+                    "output_tokens": usage.candidates_token_count or 0,
+                    "total_tokens": usage.total_token_count or 0,
+                }
+            )
         if not response.candidates:
             raise RuntimeError("Gemini returned no candidates")
         content = response.candidates[0].content

@@ -1,0 +1,27 @@
+{
+  "intents_run": 40,
+  "task_success": 39,
+  "task_success_rate": 0.975,
+  "constraint_violations": 0,
+  "avg_tool_calls": 4.15,
+  "avg_latency_s": 18.83,
+  "total_input_tokens": 785690,
+  "total_output_tokens": 7829,
+  "total_cost_usd": 0.0817,
+  "pricing_source": "https://ai.google.dev/gemini-api/docs/pricing (Flash-Lite tier; verify before quoting)",
+  "pricing_assumption": {
+    "input_per_m_usd": 0.1,
+    "output_per_m_usd": 0.4
+  },
+  "failures": [
+    {
+      "id": 34,
+      "violations": [],
+      "checks": {
+        "order_placed": false,
+        "no_allergen": true,
+        "max_total": null
+      }
+    }
+  ]
+}

@@ -6,13 +6,17 @@ the confirmation id in state; only a deterministic "yes" from the user makes COD
 call place_order (with a second explicit yes required above Rs 2,000).
 
 Graph:
-    START -> gate --(new instruction)--------> agent <----+
-              |          (Command goto)                   |
-              |--(yes, total<=2000)----> place -----------+-> END
-              |--(yes, total>2000)----> warn_high_value -> END (awaits second yes)
-              |--(no / clear)---------> END (deterministic reply)
+    START -> budget -> gate --(new instruction)--------> agent <----+
+                |          (Command goto)                   |
+                |--(yes, total<=2000)----> place -----------+-> END
+                |--(yes, total>2000)----> warn_high_value -> END (awaits second yes)
+                |--(no / clear)---------> END (deterministic reply)
     agent --(function calls, steps<MAX)--> tools --+
           \-(text or step limit)-----------------> END
+
+The budget node extracts any budget the user states in chat ("under 150") into
+state.stated_budget; the tools node then hard-caps preview_order at it - so the
+budget guard no longer depends on the model cooperating.
 """
 from __future__ import annotations
 
@@ -35,6 +39,12 @@ from app.services.errors import ServiceError
 MAX_TOOL_STEPS = 10  # cap on agent<->tools rounds per user turn
 HIGH_VALUE_RS = 2000
 
+# "under 150", "spicy under ₹300", "budget 400", "up to 2,000" -> the number.
+BUDGET_RE = re.compile(
+    r"\b(?:under|below|less\s+than|within|up\s+to|upto|max(?:imum)?|budget)\D{0,4}(?:₹|rs\.?|inr)?\s*(\d[\d,]*)",
+    re.IGNORECASE,
+)
+
 YES_WORDS = {
     "yes", "y", "yeah", "yep", "ya", "yup", "sure", "ok", "okay", "k", "confirm",
     "confirmed", "place", "place it", "place order", "order", "order it", "go ahead",
@@ -54,6 +64,7 @@ class AgentState(TypedDict):
     steps: int  # agent<->tools rounds this turn
     note: str | None  # one-shot note injected into the next system prompt
     placed_order: dict | None  # set by the place node
+    stated_budget: int | None  # budget the user stated in chat (hard cap on preview)
 
 
 def _norm(text: str) -> str:
@@ -104,6 +115,17 @@ def build_graph(llm, *, session_factory=None, checkpointer=None):
         return db, user
 
     # ---------------- nodes ----------------
+
+    async def budget(state: AgentState, config: RunnableConfig) -> dict:
+        """Extract a budget stated in chat into state (code-side, deterministic).
+
+        Returning {} keeps the previous value, so "make it two" after "under 150"
+        does not lose the cap.
+        """
+        m = BUDGET_RE.search(_last_user_text(state["messages"]))
+        if m:
+            return {"stated_budget": int(m.group(1).replace(",", ""))}
+        return {}
 
     async def gate(state: AgentState, config: RunnableConfig) -> Command:
         """Route a fresh user message: confirmation replies are handled deterministically.
@@ -196,8 +218,15 @@ def build_graph(llm, *, session_factory=None, checkpointer=None):
         try:
             for call in function_calls(last):
                 try:
+                    args = dict(call.args or {})
+                    if call.name == "preview_order":
+                        # Hard budget cap from chat, regardless of what the model passed.
+                        stated = state.get("stated_budget")
+                        if stated is not None:
+                            mt = args.get("max_total")
+                            args["max_total"] = min(int(mt), stated) if mt else stated
                     result = await anyio.to_thread.run_sync(
-                        lambda c=call: agent_tools.call_tool(c.name, db, user, dict(c.args or {}))
+                        lambda c=call, a=args: agent_tools.call_tool(c.name, db, user, a)
                     )
                     if call.name == "preview_order":
                         pending = {
@@ -254,6 +283,7 @@ def build_graph(llm, *, session_factory=None, checkpointer=None):
             "pending": None,
             "hv_awaiting": False,
             "placed_order": order,
+            "stated_budget": None,  # budget applies to one order flow only
         }
 
     def _place(db, user, confirmation_id, acknowledge):
@@ -280,12 +310,14 @@ def build_graph(llm, *, session_factory=None, checkpointer=None):
         return "tools" if function_calls(last) else END
 
     builder = StateGraph(AgentState)
+    builder.add_node("budget", budget)
     builder.add_node("gate", gate)
     builder.add_node("agent", agent)
     builder.add_node("tools", tools)
     builder.add_node("place", place)
     builder.add_node("warn_high_value", warn_high_value)
-    builder.add_edge(START, "gate")
+    builder.add_edge(START, "budget")
+    builder.add_edge("budget", "gate")
     # gate routes itself with Command(goto=...); agent -> tools loop is a conditional edge.
     builder.add_conditional_edges("agent", route_agent, {"tools": "tools", END: END})
     builder.add_edge("tools", "agent")

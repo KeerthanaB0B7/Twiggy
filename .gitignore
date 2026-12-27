@@ -24,3 +24,4 @@ data/*.zip
 .DS_Store
 Thumbs.db
 evals/results/*.json
+!evals/results/summary.json

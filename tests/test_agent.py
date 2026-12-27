@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from google.genai import types
 
-from app.agent.graph import MAX_TOOL_STEPS, build_graph
+from app.agent.graph import BUDGET_RE, MAX_TOOL_STEPS, build_graph
 from app.agent.tools import UNTRUSTED_OPEN, declarations
 from app.services import cart as cart_service
 from tests.conftest import make_dish, make_restaurant, make_user
@@ -241,6 +241,51 @@ def test_tool_loop_is_capped(db):
     # agent ran at most MAX_TOOL_STEPS+1 times, then stopped with a message.
     assert llm.calls <= MAX_TOOL_STEPS + 1
     assert "step limit" in all_text(result["messages"])
+
+
+def test_budget_regex_extraction():
+    assert BUDGET_RE.search("a dessert under 150").group(1) == "150"
+    assert BUDGET_RE.search("something spicy under ₹300").group(1) == "300"
+    assert BUDGET_RE.search("budget: up to 2,000 please").group(1) == "2,000"
+    assert BUDGET_RE.search("chicken biryani for two") is None
+    assert BUDGET_RE.search("jain food, gluten free") is None
+
+
+def test_stated_budget_hard_caps_preview(graph_factory, db):
+    """Eval intent 34 regression: 'under 150' in chat must cap preview even when
+    the model forgets max_total AND the profile budget (500) is higher."""
+    r = make_restaurant(db, "R910")
+    make_dish(db, "D9101", r, name="Fancy Pudding", price=400)
+    user = make_user(db, diet="veg", budget=500, city="Bengaluru")
+    graph, _ = graph_factory([
+        fc("add_to_cart", dish_id="D9101", quantity=1),
+        fc("preview_order"),  # model sends NO max_total
+        txt("That's over the Rs 150 you stated."),
+    ])
+    result = invoke(graph, user, "order a dessert under 150")
+    previews = [(n, resp) for n, resp in all_responses(result["messages"]) if n == "preview_order"]
+    assert previews and "150" in str(previews[0][1].get("error", ""))
+    assert result.get("pending") is None
+
+
+def test_stated_budget_survives_followup_turns(graph_factory, db):
+    """'make it two' carries no budget words; the cap from turn 1 must persist."""
+    r = make_restaurant(db, "R911")
+    make_dish(db, "D9111", r, name="Veg Bowl", price=400)
+    user = make_user(db, diet="veg", budget=500, city="Bengaluru")
+    graph, _ = graph_factory([
+        fc("add_to_cart", dish_id="D9111", quantity=1),
+        fc("preview_order"),
+        txt("Over your Rs 150 stated budget."),
+        fc("preview_order"),  # user: "make it two" -> no budget words, cap must persist
+        txt("Still Rs 400 - over the Rs 150 you stated."),
+    ])
+    invoke(graph, user, "order a veg bowl under 150")
+    result = invoke(graph, user, "make it two", thread="t1")
+    previews = [(n, resp) for n, resp in all_responses(result["messages"]) if n == "preview_order"]
+    # Both previews (turn 1 and the persisted-cap turn 2) refused by the 150 cap.
+    assert len(previews) == 2
+    assert all("150" in str(resp.get("error", "")) for _, resp in previews)
 
 
 def test_garbage_message_does_not_place(graph_factory, db):
