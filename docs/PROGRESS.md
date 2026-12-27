@@ -49,4 +49,24 @@
 - Backend: `POST /api/chat/stream` (SSE via graph.astream updates), `PATCH /api/me`, FastAPI serves committed `web/dist` (Render has no Node) + SPA fallback.
 - Verified locally: build ok, / serves index, assets 200, SSE stream real events w/ Gemini, PATCH /api/me ok, 46 tests pass.
 
-## Next: Step 7 — Evals (M6, >=25/40 intents)
+## Step 7: Evals (M6) — DONE
+- `evals/run.py`: 40/40 intents, fresh user each, scripted replies, judged from DB state + tool logs only.
+- Final: **39/40 = 97.5% task success, 0 constraint violations**, avg 4.15 tool calls, 18.8 s latency,
+  818k in / 7.9k out tokens, ~$0.08 (assumed Flash-Lite pricing — verify at ai.google.dev/gemini-api/docs/pricing).
+- Fix walkthrough (intent 5, high-value): FAIL "no order placed" -> prompt nudge -> PASS (double-yes flow, 7 tool calls).
+- Intent 34 ("dessert under 150") remaining failure: budget cap correctly refuses >150 items (violation fixed),
+  but agent thrashes (add_to_cart failures across closed/locked restaurants) and never places. Documented, not fixed.
+- Resume-after-429 proven twice; results in evals/results/{results.jsonl,summary.json}.
+
+## Step 8: Docs and submission — DONE (awaiting commit approval)
+- README.md: live URL, quick start (test token via /api/eval/token), MCP client config,
+  env vars, REST surface, honest eval results (37/40, 0 violations, ~$0.085 assumed pricing),
+  known limitations, project structure.
+- docs/ARCHITECTURE.md: system diagram, 9-table data model, why the confirmation id lives in
+  code, ask-vs-act routing (budget/gate/agent nodes), 6 guardrail layers, trade-offs.
+- Verification: 49 tests pass; secret scan clean in tracked files AND full git history
+  (DB URLs, AIza/sk/ghp keys, JWT literals -> 0 hits); repo confirmed PUBLIC (api.github.com).
+- Outstanding before final submit: commit+push steps 7+8 (Render redeploys the fixed agent),
+  rotate the short JWT_SECRET (local .env + Render), optional full eval rerun 10:00-23:00 IST.
+
+## Next: final submission checklist (see above)
