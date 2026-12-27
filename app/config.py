@@ -9,7 +9,7 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = ""
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite"
     JWT_SECRET: str = ""
 
     # MCP: comma-separated Host headers allowed (DNS-rebinding protection)
